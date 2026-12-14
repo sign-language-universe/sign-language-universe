@@ -13,9 +13,14 @@ const expected = [
   [16, '森林'], [17, '跳'], [18, '香蕉'], [19, '勇敢'], [20, '月亮'], [21, '指示']
 ];
 const expectedIndexes = expected.map(([index]) => index);
-const keepOnlineIndexes = new Set([3, 5, 15, 16]);
+const keepOnlineIndexes = new Set([3, 5]);
+const h3WithOverlayIndexes = new Map([
+  [13, 'assets/content/reference-videos/word-13-car-one-avatar-semantic-overlay.mp4'],
+  [15, 'assets/content/reference-videos/word-15-people-avatar-semantic-overlay.mp4'],
+  [16, 'assets/content/reference-videos/word-16-forest-avatar-semantic-overlay.mp4']
+]);
 
-test('release manifest publishes the 15 re-reviewed words and keeps 4 old online words', async () => {
+test('release manifest publishes the 15 re-reviewed words and keeps 2 old online words', async () => {
   assert.deepEqual(manifest.entries.map(entry => entry.word_index), expectedIndexes);
   for (const [index, zh] of expected) {
     const entry = manifest.entries.find(item => item.word_index === index);
@@ -24,10 +29,11 @@ test('release manifest publishes the 15 re-reviewed words and keeps 4 old online
     assert.equal(entry.public_release, true);
     if (keepOnlineIndexes.has(index)) {
       assert.ok(!entry.path.includes('-h3-960'), `word ${index} must keep the existing online video`);
-    } else if (index === 13) {
+    } else if (h3WithOverlayIndexes.has(index)) {
       assert.ok(entry.path.includes('-h3-960'));
       assert.equal(entry.semantic_overlay_status, 'manually_approved');
-      assert.equal(entry.semantic_overlay_path, 'assets/content/reference-videos/word-13-car-one-avatar-semantic-overlay.mp4');
+      assert.equal(entry.semantic_overlay_path, h3WithOverlayIndexes.get(index));
+      assert.ok(fs.existsSync(path.join(root, entry.semantic_overlay_path)), `${entry.semantic_overlay_path} missing`);
     } else {
       assert.equal(entry.semantic_overlay_path, '');
       assert.equal(entry.semantic_overlay_status, 'none');
