@@ -892,9 +892,17 @@
     }
   }
 
+  function normalizeIndex(index) {
+    const total = state.contracts.length;
+    if (!total) return 0;
+    const numeric = Number(index);
+    if (!Number.isFinite(numeric)) return 0;
+    return ((Math.trunc(numeric) % total) + total) % total;
+  }
   function select(index) {
     if (!state.contracts.length) return;
-    state.index = Math.max(0, Math.min(Number(index) || 0, state.contracts.length - 1));
+    // 首尾循环：越界索引按取模回到另一端（-1 → 最后一个，length → 0）
+    state.index = normalizeIndex(index);
     render();
   }
   function previous() { select(state.index - 1); }
