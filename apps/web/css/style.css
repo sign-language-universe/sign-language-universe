@@ -3292,15 +3292,15 @@ body.theme-day .interactive-side-nav:hover {
 .interactive-video-empty p,
 .interactive-video-empty small { display: block; margin: 6px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
 .interactive-video-empty small { color: var(--text-muted); }
-.interactive-reference-video { margin-top: 12px; padding: 12px; border: 1px solid rgba(77,232,210,0.22); border-radius: 12px; background: var(--bg-card); color: var(--text-primary); }
+.interactive-reference-video { display: flex; flex-direction: column; align-items: center; margin-top: 12px; padding: 12px; border: 1px solid rgba(77,232,210,0.22); border-radius: 12px; background: var(--bg-card); color: var(--text-primary); }
 .interactive-video-heading { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; color: var(--text-primary); font-size: 13px; }
-.interactive-reference-video video { display: block; width: auto; height: auto; max-width: 100%; max-height: 520px; margin-top: 10px; border-radius: 8px; background: #fff; object-fit: contain; }
+.interactive-reference-video video { display: block; width: 100%; height: auto; max-width: 100%; max-height: none; margin: 10px auto 0; border-radius: 8px; background: #fff; object-fit: contain; }
 .interactive-reference-video video[hidden] { display: none !important; }
 .interactive-video-controls { display: flex; gap: 8px; margin-top: 8px; }
 .interactive-video-controls button { padding: 7px 12px; border: 1px solid rgba(77,232,210,0.45); border-radius: 8px; color: var(--text-primary); background: rgba(77,232,210,0.12); cursor: pointer; }
 .interactive-video-controls button:hover { background: rgba(77,232,210,0.22); }
 .interactive-video-mode-label { margin-top: 10px; color: var(--text-secondary); font-size: 12px; }
-.interactive-video-mode-controls { display: flex; gap: 8px; margin-top: 6px; }
+.interactive-video-mode-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 .reference-video-mode-btn { padding: 6px 10px; border: 1px solid rgba(77,232,210,0.35); border-radius: 8px; color: var(--text-primary); background: transparent; cursor: pointer; }
 .reference-video-mode-btn.active { color: #07102e; background: var(--accent-cyan); }
 .challenge-reference-video-slot { margin-top: 14px; padding: 12px; border: 1px solid rgba(77,232,210,0.22); border-radius: 12px; background: rgba(5,12,24,0.28); }
@@ -3469,7 +3469,7 @@ body.theme-day .interactive-score-result {
   .interactive-word-heading h2 { font-size: clamp(18px, 2.4vw, 26px); }
   .interactive-word-heading p { font-size: 12px; }
   .interactive-schematic-viewer { height: clamp(220px, 30vh, 300px); }
-  .interactive-reference-video video { max-height: 34vh; }
+  .interactive-reference-video video { max-height: none; }
   .interactive-reference-grid { flex: 1; min-height: 0; }
   /* 各列超出视口高度时列内滚动，页面本身不翻页 */
   .interactive-reference-grid > .interactive-panel {
