@@ -15,9 +15,18 @@ const expected = [
 const expectedIndexes = expected.map(([index]) => index);
 const keepOnlineIndexes = new Set([3, 5]);
 const h3WithOverlayIndexes = new Map([
+  [2, 'assets/content/reference-videos/word-02-singing-avatar-semantic-overlay.mp4'],
+  [7, 'assets/content/reference-videos/word-07-flower-avatar-semantic-overlay.mp4'],
+  [9, 'assets/content/reference-videos/word-09-barbecue-skewer-avatar-semantic-overlay.mp4'],
+  [12, 'assets/content/reference-videos/word-12-friend-avatar-semantic-overlay.mp4'],
   [13, 'assets/content/reference-videos/word-13-car-one-avatar-semantic-overlay.mp4'],
   [15, 'assets/content/reference-videos/word-15-people-avatar-semantic-overlay.mp4'],
-  [16, 'assets/content/reference-videos/word-16-forest-avatar-semantic-overlay.mp4']
+  [16, 'assets/content/reference-videos/word-16-forest-avatar-semantic-overlay.mp4'],
+  [17, 'assets/content/reference-videos/word-17-jump-avatar-semantic-overlay.mp4'],
+  [18, 'assets/content/reference-videos/word-18-banana-avatar-semantic-overlay.mp4'],
+  [19, 'assets/content/reference-videos/word-19-brave-avatar-semantic-overlay.mp4'],
+  [20, 'assets/content/reference-videos/word-20-moon-avatar-semantic-overlay.mp4'],
+  [21, 'assets/content/reference-videos/word-21-direct-point-avatar-semantic-overlay.mp4']
 ]);
 
 test('release manifest publishes the 15 re-reviewed words and keeps 2 old online words', async () => {
