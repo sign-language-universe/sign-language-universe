@@ -6,8 +6,8 @@
   "volunteer_identifiers_included": false,
   "face_landmarks_included": false,
   "unapproved_landmark_templates_included": false,
-  "reference_video_count": 3,
-  "reference_video_status": "partial_self_generated_avatar_media",
+  "reference_video_count": 15,
+  "reference_video_status": "reviewed_self_generated_avatar_media",
   "candidate_scoring_demo_words": [
    "鸡蛋",
    "烤串",
@@ -15,8 +15,8 @@
    "森林",
    "勇敢"
   ],
-  "note_zh": "本页发布脱敏动作指导、前端示意动画，以及已人工审核的匿名 Avatar 自生成演示视频。真人源视频、真人预览图和未批准 landmark 不公开。摄像头评分只上传浏览器提取的匿名运动关键点。",
-  "note_en": "This page publishes de-identified action guidance, procedural schematics, and manually reviewed self-generated anonymous Avatar demonstrations. Source-person videos, previews, and unapproved landmarks are not public. Camera scoring uploads browser-extracted anonymous motion landmarks only."
+  "note_zh": "本页发布脱敏动作指导、前端示意动画，以及 15 个已人工复审通过的匿名 Avatar 自生成演示视频（960×768，无音轨）。真人源视频、真人预览图和未批准 landmark 不公开。摄像头评分只上传浏览器提取的匿名运动关键点。",
+  "note_en": "This page publishes de-identified action guidance, procedural schematics, and 15 manually re-reviewed self-generated anonymous Avatar demonstrations (960x768, no audio track). Source-person videos, previews, and unapproved landmarks are not public. Camera scoring uploads browser-extracted anonymous motion landmarks only."
  },
  "contracts": [
   {
