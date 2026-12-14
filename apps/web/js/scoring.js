@@ -275,7 +275,7 @@
     return errors
       .filter(Boolean)
       .map(item => String(item).replace(/\s+/g, ' ').trim())
-      .slice(-2)
+      .slice(-3)
       .join('；');
   }
 
@@ -628,10 +628,33 @@
     return canvas;
   }
 
+  function browserWebGLUnavailableReason() {
+    try {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false })
+        || canvas.getContext('webgl', { failIfMajorPerformanceCaveat: false });
+      if (!context) return scoreText('无法创建 WebGL 上下文', 'could not create a WebGL context');
+      const lose = context.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+      return '';
+    } catch (error) {
+      return (error && error.message) || scoreText('WebGL 初始化异常', 'WebGL initialization failed');
+    }
+  }
+
   async function warmupBrowserHolistic() {
     if (state.browserHolisticReady && state.browserHolistic) return state.browserHolistic;
     if (state.browserHolisticWarmupPromise) return state.browserHolisticWarmupPromise;
     state.browserHolisticWarmupPromise = (async () => {
+      const webglReason = browserWebGLUnavailableReason();
+      if (webglReason) {
+        const message = scoreText(
+          `Web Holistic 需要浏览器 WebGL，当前浏览器不可用（${webglReason}）。请在浏览器设置中开启“使用硬件加速模式/WebGL”后点击重新加载。`,
+          `Web Holistic requires browser WebGL, which is unavailable (${webglReason}). Enable hardware acceleration/WebGL in your browser settings, then reload.`
+        );
+        state.browserHolisticErrors = [message];
+        throw new Error(message);
+      }
       const errors = [];
       for (const source of HOLISTIC_ASSET_SOURCES) {
         disposeBrowserHolisticInstance(scoreText(`正在切换 Web Holistic 资源源：${source.label}`, `Switching Web Holistic asset source: ${source.label}`));
@@ -655,7 +678,12 @@
           setWebHolisticStatus('ready', webHolisticReadyText());
           return holistic;
         } catch (error) {
-          const message = `${source.label}: ${error.message}`;
+          const rawMessage = (error && error.message) || String(error);
+          const webglAlert = window.__sluLastWebGLAlert || '';
+          const detail = webglAlert && /loadGraph/i.test(rawMessage)
+            ? `${rawMessage}（${webglAlert}）`
+            : rawMessage;
+          const message = `${source.label}: ${detail}`;
           errors.push(message);
           state.browserHolisticErrors = errors.slice();
           state.browserHolisticStats = {
