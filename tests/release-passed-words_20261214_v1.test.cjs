@@ -8,7 +8,7 @@ const root = path.join(__dirname, '../apps/web');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'assets/content/reference_media_manifest.json'), 'utf8'));
 const contracts = JSON.parse(fs.readFileSync(path.join(root, 'assets/content/interactive_learning_contracts.json'), 'utf8')).contracts;
 const expected = [
-  [2, '唱歌'], [3, '超市'], [5, '公交车'], [7, '花'], [9, '烤串'],
+  [2, '唱歌'], [3, '超市'], [5, '公交车'], [6, '虎'], [7, '花'], [9, '烤串'],
   [12, '朋友'], [13, '汽车（一）'], [14, '汽车（二）'], [15, '人们（人民）'],
   [16, '森林'], [17, '跳'], [18, '香蕉'], [19, '勇敢'], [20, '月亮'], [21, '指示']
 ];
@@ -29,7 +29,7 @@ const h3WithOverlayIndexes = new Map([
   [21, 'assets/content/reference-videos/word-21-direct-point-avatar-semantic-overlay.mp4']
 ]);
 
-test('release manifest publishes the 15 re-reviewed words and keeps 2 old online words', async () => {
+test('release manifest publishes the 16 re-reviewed words and keeps 2 old online words', async () => {
   assert.deepEqual(manifest.entries.map(entry => entry.word_index), expectedIndexes);
   for (const [index, zh] of expected) {
     const entry = manifest.entries.find(item => item.word_index === index);
@@ -63,7 +63,7 @@ test('release manifest publishes the 15 re-reviewed words and keeps 2 old online
   assert.equal(context.window.SLUReferenceMedia.getByWord('鸡蛋'), null);
 });
 
-test('interactive lab exposes the 15 approved words with media (old online frozen + new words)', () => {
+test('interactive lab exposes the 16 approved words with media (old online frozen + new words)', () => {
   const media = Object.fromEntries(manifest.entries.filter(entry => entry.path).map(entry => [String(entry.word_index), entry]));
   const displayed = contracts.filter(item => Boolean(media[String(item.index)]));
   assert.deepEqual(displayed.map(item => item.index), expectedIndexes);

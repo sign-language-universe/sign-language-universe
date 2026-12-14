@@ -50,6 +50,22 @@
       "public_release": true
     },
     {
+      "word_index": 6,
+      "word_zh": "虎",
+      "word_en": "Tiger",
+      "path": "assets/content/reference-videos/word-06-tiger-avatar-h3-960.mp4",
+      "semantic_overlay_path": "",
+      "semantic_overlay_status": "none",
+      "title_zh": "虎｜匿名 Avatar 正视角演示",
+      "title_en": "Tiger | Anonymous Avatar front-view demo",
+      "source_type": "self_generated_demonstration",
+      "review_status": "manually_approved",
+      "provenance": "H3 REF2AV private self-generated anonymous Avatar (seed 26061); re-reviewed and approved for public frontend on 2026-12-15",
+      "contains_real_person_video": false,
+      "contains_face_landmarks": false,
+      "public_release": true
+    },
+    {
       "word_index": 7,
       "word_zh": "花",
       "word_en": "Flower",
