@@ -114,6 +114,22 @@
       "public_release": true
     },
     {
+      "word_index": 11,
+      "word_zh": "牛奶",
+      "word_en": "Milk",
+      "path": "assets/content/reference-videos/word-11-milk-avatar-h3-960.mp4",
+      "semantic_overlay_path": "",
+      "semantic_overlay_status": "none",
+      "title_zh": "牛奶｜匿名 Avatar 正视角演示",
+      "title_en": "Milk | Anonymous Avatar front-view demo",
+      "source_type": "self_generated_demonstration",
+      "review_status": "manually_approved",
+      "provenance": "H3 REF2AV private self-generated anonymous Avatar (seed 26113); re-reviewed and approved for public frontend on 2026-12-15",
+      "contains_real_person_video": false,
+      "contains_face_landmarks": false,
+      "public_release": true
+    },
+    {
       "word_index": 12,
       "word_zh": "朋友",
       "word_en": "Friend",
