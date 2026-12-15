@@ -16,6 +16,7 @@ const expectedIndexes = expected.map(([index]) => index);
 const keepOnlineIndexes = new Set([3, 5]);
 const h3WithOverlayIndexes = new Map([
   [2, 'assets/content/reference-videos/word-02-singing-avatar-semantic-overlay.mp4'],
+  [4, 'assets/content/reference-videos/word-04-boat-avatar-semantic-overlay.mp4'],
   [7, 'assets/content/reference-videos/word-07-flower-avatar-semantic-overlay.mp4'],
   [9, 'assets/content/reference-videos/word-09-barbecue-skewer-avatar-semantic-overlay.mp4'],
   [12, 'assets/content/reference-videos/word-12-friend-avatar-semantic-overlay.mp4'],
