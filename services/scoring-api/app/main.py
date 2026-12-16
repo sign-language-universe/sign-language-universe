@@ -11,6 +11,8 @@ server provides those files through environment variables:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -25,9 +27,11 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+from .visits import VisitStore
 
 
 APP_VERSION = "0.3.0"
@@ -100,6 +104,18 @@ class LandmarkRowSlice(BaseModel):
     image_width: int | None = Field(default=None, ge=1)
     image_height: int | None = Field(default=None, ge=1)
     processing_ms: int | None = Field(default=None, ge=0)
+
+
+class VisitEventRequest(BaseModel):
+    path: str = Field(default="/", max_length=500)
+    title: str = Field(default="", max_length=240)
+    referrer: str = Field(default="", max_length=500)
+    visitor_id: str = Field(default="", max_length=100)
+    session_id: str = Field(default="", max_length=100)
+    language: str = Field(default="", max_length=40)
+    timezone: str = Field(default="", max_length=80)
+    viewport: str = Field(default="", max_length=40)
+    screen: str = Field(default="", max_length=40)
 
 
 class ScoreRequest(BaseModel):
@@ -312,6 +328,32 @@ class HolisticWorkerService:
 
 worker_service = HolisticWorkerService(WORKER_SCRIPT)
 
+# 管理读取口令优先使用环境变量 SLU_VISIT_ADMIN_TOKEN；未设置时使用私有生成的随机口令的 SHA256。
+VISIT_ADMIN_TOKEN_SHA256 = "abe76beb908439f6abeac164482fb09f69898c48d83807c212030d03493760e8"
+try:
+    visit_store: VisitStore | None = VisitStore()
+    visit_store_error: str | None = None
+except Exception as exc:  # pragma: no cover - storage outage should not break scoring
+    visit_store = None
+    visit_store_error = str(exc)
+
+
+def _require_visit_admin(request: Request) -> None:
+    provided = (
+        request.headers.get("x-admin-token", "")
+        or request.query_params.get("token", "")
+    ).strip()
+    expected_env = os.getenv("SLU_VISIT_ADMIN_TOKEN", "").strip()
+    if expected_env:
+        ok = hmac.compare_digest(provided, expected_env)
+    else:
+        ok = bool(provided) and hmac.compare_digest(
+            hashlib.sha256(provided.encode("utf-8")).hexdigest(),
+            VISIT_ADMIN_TOKEN_SHA256,
+        )
+    if not ok:
+        raise HTTPException(status_code=403, detail="visit admin token required")
+
 
 app = FastAPI(
     title="Sign Language Universe Scoring API",
@@ -333,6 +375,7 @@ def root() -> dict[str, Any]:
         "service": "Sign Language Universe Scoring API",
         "version": APP_VERSION,
         "health": "/api/scoring/health",
+        "analytics": "/api/analytics/summary",
         "docs": "/docs",
     }
 
@@ -882,6 +925,54 @@ def _fallback_response(
             "worker_error": worker_error,
         },
     )
+
+
+@app.post("/api/analytics/visit")
+def record_visit(request: VisitEventRequest, http_request: Request) -> dict[str, Any]:
+    if visit_store is None:
+        raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
+    user_agent = http_request.headers.get("user-agent", "")
+    country = (
+        http_request.headers.get("cf-ipcountry")
+        or http_request.headers.get("x-vercel-ip-country")
+        or http_request.headers.get("x-country-code")
+        or ""
+    )
+    record = visit_store.record(
+        path=request.path,
+        title=request.title,
+        referrer=request.referrer,
+        visitor_id=request.visitor_id,
+        session_id=request.session_id,
+        language=request.language,
+        timezone_name=request.timezone,
+        viewport=request.viewport,
+        screen=request.screen,
+        user_agent=user_agent,
+        country=country,
+    )
+    return {"status": "ok", "id": record["id"]}
+
+
+@app.get("/api/analytics/summary")
+def analytics_summary(request: Request) -> dict[str, Any]:
+    _require_visit_admin(request)
+    if visit_store is None:
+        raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
+    return visit_store.summary()
+
+
+@app.get("/api/analytics/records")
+def analytics_records(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    _require_visit_admin(request)
+    if visit_store is None:
+        raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
+    records = visit_store.records(limit=limit, offset=offset)
+    return {"records": records, "count": len(records), "limit": limit, "offset": offset}
 
 
 @app.get("/api/scoring/health")

@@ -7,7 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SLU_ENABLE_HOLISTIC_WORKER=false \
     SLU_TEMPLATE_ROOT=/app/templates/holistic \
     SLU_SEMANTIC_PROFILE_JSON=/app/templates/sign_semantic_weights.json \
-    SLU_SCORING_OUTPUT_ROOT=/tmp/sign-language-universe/scoring-api
+    SLU_SCORING_OUTPUT_ROOT=/tmp/sign-language-universe/scoring-api \
+    SLU_VISIT_DB_PATH=/app/data/visits.sqlite3
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
@@ -28,7 +29,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
       pydantic \
       numpy \
     && python -m pip install --no-cache-dir -e /app/packages/scoring-core \
-    && mkdir -p /tmp/sign-language-universe/scoring-api /tmp/sign-language-universe/logs
+    && mkdir -p /tmp/sign-language-universe/scoring-api /tmp/sign-language-universe/logs /app/data
 
 EXPOSE 7860
 

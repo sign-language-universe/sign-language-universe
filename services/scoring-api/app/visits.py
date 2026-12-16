@@ -1,0 +1,265 @@
+"""Anonymous visit analytics storage backed by SQLite.
+
+只保存匿名访问统计所需的最小字段：
+- 时间（UTC 与北京时间）
+- 页面路径、标题、来源页
+- 匿名 visitor_id / session_id（前端随机生成）
+- 语言、时区、视口/屏幕尺寸
+- 浏览器/操作系统/设备类型与可选国家代码
+
+不保存原始 IP、账号、邮箱或摄像头内容。
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+CST = timezone(timedelta(hours=8))
+_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,100}$")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _default_db_path() -> Path:
+    explicit = os.getenv("SLU_VISIT_DB_PATH", "").strip()
+    if explicit:
+        return Path(explicit)
+    output_root = os.getenv("SLU_SCORING_OUTPUT_ROOT", "").strip()
+    if output_root:
+        return Path(output_root) / "visits.sqlite3"
+    return Path(__file__).resolve().parents[3] / "work" / "generated" / "scoring-api" / "visits.sqlite3"
+
+
+def _clean_text(value: Any, max_len: int) -> str:
+    text = _CONTROL_RE.sub(" ", str(value or "")).strip()
+    return text[:max_len]
+
+
+def _clean_id(value: Any) -> str:
+    text = str(value or "").strip()
+    return text if _ID_RE.fullmatch(text) else ""
+
+
+def _clean_path(value: Any) -> str:
+    text = _clean_text(value, 500)
+    if not text:
+        return "/"
+    if text.startswith("http://") or text.startswith("https://"):
+        text = urlsplit(text).path or "/"
+    else:
+        text = urlsplit(text).path or "/"
+    if not text.startswith("/"):
+        text = "/" + text
+    return text[:300]
+
+
+def _clean_referrer(value: Any) -> str:
+    text = _clean_text(value, 500)
+    if not text:
+        return ""
+    try:
+        parsed = urlsplit(text)
+    except ValueError:
+        return ""
+    if not parsed.scheme or not parsed.netloc:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"[:300]
+
+
+def _parse_user_agent(user_agent: str) -> dict[str, str]:
+    ua = _clean_text(user_agent, 500)
+    lowered = ua.lower()
+    if "edg/" in lowered or "edgios/" in lowered or "edga/" in lowered:
+        browser = "Edge"
+    elif "firefox/" in lowered or "fxios/" in lowered:
+        browser = "Firefox"
+    elif "chrome/" in lowered or "crios/" in lowered:
+        browser = "Chrome"
+    elif "safari/" in lowered:
+        browser = "Safari"
+    else:
+        browser = "Other"
+
+    if "windows" in lowered:
+        os_name = "Windows"
+    elif "iphone" in lowered or "ipad" in lowered or "ipod" in lowered:
+        os_name = "iOS"
+    elif "android" in lowered:
+        os_name = "Android"
+    elif "mac os x" in lowered or "macintosh" in lowered:
+        os_name = "macOS"
+    elif "linux" in lowered:
+        os_name = "Linux"
+    else:
+        os_name = "Other"
+
+    if "ipad" in lowered or "tablet" in lowered:
+        device = "tablet"
+    elif "mobi" in lowered or "iphone" in lowered or "android" in lowered:
+        device = "mobile"
+    else:
+        device = "desktop"
+
+    return {"browser": browser, "os": os_name, "device": device}
+
+
+class VisitStore:
+    def __init__(self, db_path: str | Path | None = None) -> None:
+        self.db_path = Path(db_path) if db_path else _default_db_path()
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.db_path, timeout=10.0)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _init_schema(self) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS visits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_utc TEXT NOT NULL,
+                    ts_cst TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    title TEXT NOT NULL DEFAULT '',
+                    referrer TEXT NOT NULL DEFAULT '',
+                    visitor_id TEXT NOT NULL DEFAULT '',
+                    session_id TEXT NOT NULL DEFAULT '',
+                    language TEXT NOT NULL DEFAULT '',
+                    timezone TEXT NOT NULL DEFAULT '',
+                    viewport TEXT NOT NULL DEFAULT '',
+                    screen TEXT NOT NULL DEFAULT '',
+                    browser TEXT NOT NULL DEFAULT '',
+                    os TEXT NOT NULL DEFAULT '',
+                    device TEXT NOT NULL DEFAULT '',
+                    country TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_visits_ts_utc ON visits (ts_utc)")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits (visitor_id)")
+
+    def record(
+        self,
+        *,
+        path: Any,
+        title: Any = "",
+        referrer: Any = "",
+        visitor_id: Any = "",
+        session_id: Any = "",
+        language: Any = "",
+        timezone_name: Any = "",
+        viewport: Any = "",
+        screen: Any = "",
+        user_agent: str = "",
+        country: Any = "",
+    ) -> dict[str, Any]:
+        now_utc = datetime.now(timezone.utc)
+        ts_utc = now_utc.isoformat(timespec="seconds")
+        ts_cst = now_utc.astimezone(CST).isoformat(timespec="seconds")
+        agent = _parse_user_agent(user_agent)
+        row = {
+            "ts_utc": ts_utc,
+            "ts_cst": ts_cst,
+            "path": _clean_path(path),
+            "title": _clean_text(title, 200),
+            "referrer": _clean_referrer(referrer),
+            "visitor_id": _clean_id(visitor_id),
+            "session_id": _clean_id(session_id),
+            "language": _clean_text(language, 40),
+            "timezone": _clean_text(timezone_name, 80),
+            "viewport": _clean_text(viewport, 40),
+            "screen": _clean_text(screen, 40),
+            "browser": agent["browser"],
+            "os": agent["os"],
+            "device": agent["device"],
+            "country": _clean_text(country, 16),
+        }
+        columns = ", ".join(row.keys())
+        placeholders = ", ".join("?" for _ in row)
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                f"INSERT INTO visits ({columns}) VALUES ({placeholders})",
+                tuple(row.values()),
+            )
+            visit_id = int(cursor.lastrowid)
+        return {"id": visit_id, **row}
+
+    def records(self, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), 1000))
+        safe_offset = max(0, int(offset))
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM visits ORDER BY id DESC LIMIT ? OFFSET ?",
+                (safe_limit, safe_offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def summary(self) -> dict[str, Any]:
+        today_cst = datetime.now(CST).date().isoformat()
+        since_7d = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+        with self._connect() as connection:
+            total = connection.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
+            unique_visitors = connection.execute(
+                "SELECT COUNT(DISTINCT visitor_id) FROM visits WHERE visitor_id != ''"
+            ).fetchone()[0]
+            unique_sessions = connection.execute(
+                "SELECT COUNT(DISTINCT session_id) FROM visits WHERE session_id != ''"
+            ).fetchone()[0]
+            today_views = connection.execute(
+                "SELECT COUNT(*) FROM visits WHERE substr(ts_cst, 1, 10) = ?", (today_cst,)
+            ).fetchone()[0]
+            week_views = connection.execute(
+                "SELECT COUNT(*) FROM visits WHERE ts_utc >= ?", (since_7d,)
+            ).fetchone()[0]
+            latest = connection.execute("SELECT ts_cst FROM visits ORDER BY id DESC LIMIT 1").fetchone()
+            daily_rows = connection.execute(
+                """
+                SELECT substr(ts_cst, 1, 10) AS day, COUNT(*) AS views,
+                       COUNT(DISTINCT visitor_id) AS visitors
+                FROM visits
+                GROUP BY day
+                ORDER BY day DESC
+                LIMIT 30
+                """
+            ).fetchall()
+            top_paths = connection.execute(
+                """
+                SELECT path, COUNT(*) AS views
+                FROM visits GROUP BY path ORDER BY views DESC, path ASC LIMIT 20
+                """
+            ).fetchall()
+            top_referrers = connection.execute(
+                """
+                SELECT CASE WHEN referrer = '' THEN '(direct)' ELSE referrer END AS referrer,
+                       COUNT(*) AS views
+                FROM visits GROUP BY referrer ORDER BY views DESC LIMIT 20
+                """
+            ).fetchall()
+            devices = connection.execute(
+                "SELECT device, COUNT(*) AS views FROM visits GROUP BY device ORDER BY views DESC"
+            ).fetchall()
+        return {
+            "total_views": int(total),
+            "unique_visitors": int(unique_visitors),
+            "unique_sessions": int(unique_sessions),
+            "today_cst": today_cst,
+            "today_views": int(today_views),
+            "last_7d_views": int(week_views),
+            "latest_at_cst": latest["ts_cst"] if latest else None,
+            "generated_at_cst": datetime.now(CST).isoformat(timespec="seconds"),
+            "daily": [dict(row) for row in daily_rows],
+            "top_paths": [dict(row) for row in top_paths],
+            "top_referrers": [dict(row) for row in top_referrers],
+            "devices": [dict(row) for row in devices],
+        }
