@@ -56,6 +56,3 @@ export SLU_SEMANTIC_PROFILE_JSON=/srv/sign-language-universe/templates/sign_sema
 - 用真实用户样本和人工标注继续校准 `prototype_score`。
 
 
-## 匿名访问统计
-
-前端通过 `apps/web/js/analytics.js` 向本后端 `POST /api/analytics/visit` 发送匿名访问记录（时间/路径/来源/匿名 visitor 与 session ID/设备浏览器类型，保存完整访问 IP（仅管理查询接口返回），不保存账号或摄像头信息）。记录存于 `SLU_VISIT_DB_PATH` 指定的 SQLite 文件。`GET /api/analytics/summary` 与 `GET /api/analytics/records` 需要管理口令（仅 `X-Admin-Token` 请求头，不接受 URL 参数；默认校验私有随机口令的 SHA256，可用 `SLU_VISIT_ADMIN_TOKEN` 覆盖）。

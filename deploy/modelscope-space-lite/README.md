@@ -106,12 +106,3 @@ https://sign-language-universe.github.io/sign-language-universe/?api=<your-lite-
 注意不要在末尾加 `/api/scoring`，前端会自动拼接接口路径。
 
 
-## 匿名访问统计接口
-
-后端新增访问记录接口（不影响评分链路；评分仍为浏览器端完成）：
-
-- `POST /api/analytics/visit`：记录匿名页面访问（时间、路径、来源、匿名 visitor/session ID、设备/浏览器类别等；保存完整访问 IP（仅管理查询接口返回），不保存账号或摄像头数据）。
-- `GET /api/analytics/summary`：访问总览（需 `X-Admin-Token` 或 `?token=` 管理口令）。
-- `GET /api/analytics/records?limit=100&offset=0`：具体访问记录（需管理口令）。
-
-记录保存在 `SLU_VISIT_DB_PATH` 指定的 SQLite 文件（本部署默认 `/app/data/visits.sqlite3`）。管理口令可用环境变量 `SLU_VISIT_ADMIN_TOKEN` 覆盖。容器重建或重新部署前应通过 records 接口导出备份。

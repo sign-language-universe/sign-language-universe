@@ -201,10 +201,3 @@ worker 开启且配置模板时：
 - ModelScope Docker 创空间文档：https://modelscope.cn/docs/studios/docker
 
 
-## 匿名访问统计（lite 部署包）
-
-当前推荐使用的 ModelScope lite Docker 后端除评分接口外，还提供主站匿名访问统计接口（`POST /api/analytics/visit`、`GET /api/analytics/summary`、`GET /api/analytics/records`），记录保存在容器内 `SLU_VISIT_DB_PATH` 指定的 SQLite 文件中。完整采集字段、管理口令、查询方式、持久化限制与可视化方案见：
-
-```text
-docs/operations/site_visit_analytics_manual_20261216.md
-```
