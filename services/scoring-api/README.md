@@ -54,3 +54,8 @@ export SLU_SEMANTIC_PROFILE_JSON=/srv/sign-language-universe/templates/sign_sema
 - 在服务器侧准备 `SLU_TEMPLATE_ROOT` 模板目录，模板数据不进入公开 Git 仓库。
 - 为评分 API 配置 HTTPS 反向代理，供 GitHub Pages 前端调用。
 - 用真实用户样本和人工标注继续校准 `prototype_score`。
+
+
+## 匿名访问统计
+
+前端通过 `apps/web/js/analytics.js` 向本后端 `POST /api/analytics/visit` 发送匿名访问记录（时间/路径/来源/匿名 visitor 与 session ID/设备浏览器类型，不保存原始 IP 或账号信息）。记录存于 `SLU_VISIT_DB_PATH` 指定的 SQLite 文件。`GET /api/analytics/summary` 与 `GET /api/analytics/records` 需要管理口令（`X-Admin-Token` 请求头或 `?token=`，默认校验私有随机口令的 SHA256，可用 `SLU_VISIT_ADMIN_TOKEN` 覆盖）。
