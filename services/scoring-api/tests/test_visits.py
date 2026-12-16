@@ -27,6 +27,7 @@ class VisitStoreTest(unittest.TestCase):
             viewport="1440x900",
             screen="1920x1080",
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0 Safari/537.36",
+            client_ip="203.0.113.10",
         )
         second = self.store.record(path="/", user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile Safari/604.1")
         self.assertEqual(first["path"], "/index.html")
@@ -40,7 +41,7 @@ class VisitStoreTest(unittest.TestCase):
         records = self.store.records(limit=10)
         self.assertEqual(len(records), 2)
         self.assertEqual(records[0]["id"], 2)
-        self.assertNotIn("203.0.113.1", str(records))
+        self.assertEqual(records[1]["ip"], "203.0.113.10")
 
 
 if __name__ == "__main__":

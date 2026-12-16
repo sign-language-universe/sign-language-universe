@@ -338,11 +338,19 @@ except Exception as exc:  # pragma: no cover - storage outage should not break s
     visit_store_error = str(exc)
 
 
+def _client_ip(http_request: Request) -> str:
+    for header in ("cf-connecting-ip", "x-real-ip", "x-forwarded-for"):
+        raw = http_request.headers.get(header, "")
+        if raw:
+            candidate = raw.split(",", 1)[0].strip()
+            if candidate:
+                return candidate
+    return http_request.client.host if http_request.client else ""
+
+
 def _require_visit_admin(request: Request) -> None:
-    provided = (
-        request.headers.get("x-admin-token", "")
-        or request.query_params.get("token", "")
-    ).strip()
+    # 管理口令只允许从请求头传递，避免出现在 URL、代理日志或浏览器历史中。
+    provided = request.headers.get("x-admin-token", "").strip()
     expected_env = os.getenv("SLU_VISIT_ADMIN_TOKEN", "").strip()
     if expected_env:
         ok = hmac.compare_digest(provided, expected_env)
@@ -375,7 +383,6 @@ def root() -> dict[str, Any]:
         "service": "Sign Language Universe Scoring API",
         "version": APP_VERSION,
         "health": "/api/scoring/health",
-        "analytics": "/api/analytics/summary",
         "docs": "/docs",
     }
 
@@ -950,6 +957,7 @@ def record_visit(request: VisitEventRequest, http_request: Request) -> dict[str,
         screen=request.screen,
         user_agent=user_agent,
         country=country,
+        client_ip=_client_ip(http_request),
     )
     return {"status": "ok", "id": record["id"]}
 

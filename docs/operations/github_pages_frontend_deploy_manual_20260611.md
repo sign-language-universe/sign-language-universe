@@ -418,3 +418,14 @@ services/scoring-api:
 ```text
 继续使用 docs/operations/frontend_access_manual_20260611.md 中的服务器预览方式
 ```
+
+
+## 11. 主站匿名访问统计
+
+GitHub Pages 主站已接入匿名访问统计（访问时间、路径、来源、匿名访客 ID、设备/浏览器类型与完整来源 IP，仅管理查询接口可见），前端脚本为 `apps/web/js/analytics.js`，数据经 ModelScope lite 后端保存到 SQLite。
+
+详细采集口径、查询脚本、部署流程与后续可视化方案见：
+
+```text
+docs/operations/site_visit_analytics_manual_20261216.md
+```
