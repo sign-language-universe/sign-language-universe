@@ -6,12 +6,14 @@
 - 匿名 visitor_id / session_id（前端随机生成）
 - 语言、时区、视口/屏幕尺寸
 - 浏览器/操作系统/设备类型与可选国家代码
+- 访问来源 IP（完整地址，仅通过管理查询接口返回）
 
-不保存原始 IP、账号、邮箱或摄像头内容。
+不保存账号、邮箱或摄像头内容。
 """
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import sqlite3
@@ -70,6 +72,16 @@ def _clean_referrer(value: Any) -> str:
     if not parsed.scheme or not parsed.netloc:
         return ""
     return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"[:300]
+
+
+def _clean_ip(value: Any) -> str:
+    text = _clean_text(value, 64)
+    if not text:
+        return ""
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return ""
 
 
 def _parse_user_agent(user_agent: str) -> dict[str, str]:
@@ -142,10 +154,17 @@ class VisitStore:
                     browser TEXT NOT NULL DEFAULT '',
                     os TEXT NOT NULL DEFAULT '',
                     device TEXT NOT NULL DEFAULT '',
-                    country TEXT NOT NULL DEFAULT ''
+                    country TEXT NOT NULL DEFAULT '',
+                    ip TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+            existing_columns = {
+                str(row["name"])
+                for row in connection.execute("PRAGMA table_info(visits)").fetchall()
+            }
+            if "ip" not in existing_columns:
+                connection.execute("ALTER TABLE visits ADD COLUMN ip TEXT NOT NULL DEFAULT ''")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_visits_ts_utc ON visits (ts_utc)")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits (visitor_id)")
 
@@ -163,6 +182,7 @@ class VisitStore:
         screen: Any = "",
         user_agent: str = "",
         country: Any = "",
+        client_ip: Any = "",
     ) -> dict[str, Any]:
         now_utc = datetime.now(timezone.utc)
         ts_utc = now_utc.isoformat(timespec="seconds")
@@ -184,6 +204,7 @@ class VisitStore:
             "os": agent["os"],
             "device": agent["device"],
             "country": _clean_text(country, 16),
+            "ip": _clean_ip(client_ip),
         }
         columns = ", ".join(row.keys())
         placeholders = ", ".join("?" for _ in row)
@@ -215,6 +236,9 @@ class VisitStore:
             ).fetchone()[0]
             unique_sessions = connection.execute(
                 "SELECT COUNT(DISTINCT session_id) FROM visits WHERE session_id != ''"
+            ).fetchone()[0]
+            unique_ips = connection.execute(
+                "SELECT COUNT(DISTINCT ip) FROM visits WHERE ip != ''"
             ).fetchone()[0]
             today_views = connection.execute(
                 "SELECT COUNT(*) FROM visits WHERE substr(ts_cst, 1, 10) = ?", (today_cst,)
@@ -253,6 +277,7 @@ class VisitStore:
             "total_views": int(total),
             "unique_visitors": int(unique_visitors),
             "unique_sessions": int(unique_sessions),
+            "unique_ips": int(unique_ips),
             "today_cst": today_cst,
             "today_views": int(today_views),
             "last_7d_views": int(week_views),

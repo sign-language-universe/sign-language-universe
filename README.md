@@ -69,6 +69,12 @@ GitHub Pages 部署说明见：
 docs/operations/github_pages_frontend_deploy_manual_20260611.md
 ```
 
+主站匿名访问统计与查询/可视化运维说明见：
+
+```text
+docs/operations/site_visit_analytics_manual_20261216.md
+```
+
 前端评分、Web Holistic、ModelScope lite API 与 GitHub Pages 部署说明见：
 
 ```text

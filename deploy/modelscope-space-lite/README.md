@@ -110,7 +110,7 @@ https://sign-language-universe.github.io/sign-language-universe/?api=<your-lite-
 
 后端新增访问记录接口（不影响评分链路；评分仍为浏览器端完成）：
 
-- `POST /api/analytics/visit`：记录匿名页面访问（时间、路径、来源、匿名 visitor/session ID、设备/浏览器类别等；不保存原始 IP、账号或摄像头数据）。
+- `POST /api/analytics/visit`：记录匿名页面访问（时间、路径、来源、匿名 visitor/session ID、设备/浏览器类别等；保存完整访问 IP（仅管理查询接口返回），不保存账号或摄像头数据）。
 - `GET /api/analytics/summary`：访问总览（需 `X-Admin-Token` 或 `?token=` 管理口令）。
 - `GET /api/analytics/records?limit=100&offset=0`：具体访问记录（需管理口令）。
 
