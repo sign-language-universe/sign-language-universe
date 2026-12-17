@@ -7,6 +7,7 @@
 - 语言、时区、视口/屏幕尺寸
 - 浏览器/操作系统/设备类型与可选国家代码
 - 访问来源 IP（完整地址，仅通过管理查询接口返回）
+- 页面/功能使用事件与停留时长（usage_events 表；panel_view / panel_duration / page_duration / action）
 
 不保存账号、邮箱或摄像头内容。
 """
@@ -155,7 +156,8 @@ class VisitStore:
                     os TEXT NOT NULL DEFAULT '',
                     device TEXT NOT NULL DEFAULT '',
                     country TEXT NOT NULL DEFAULT '',
-                    ip TEXT NOT NULL DEFAULT ''
+                    ip TEXT NOT NULL DEFAULT '',
+                    duration_ms INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
@@ -165,8 +167,29 @@ class VisitStore:
             }
             if "ip" not in existing_columns:
                 connection.execute("ALTER TABLE visits ADD COLUMN ip TEXT NOT NULL DEFAULT ''")
+            if "duration_ms" not in existing_columns:
+                connection.execute("ALTER TABLE visits ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_visits_ts_utc ON visits (ts_utc)")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits (visitor_id)")
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS usage_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_utc TEXT NOT NULL,
+                    ts_cst TEXT NOT NULL,
+                    visitor_id TEXT NOT NULL DEFAULT '',
+                    session_id TEXT NOT NULL DEFAULT '',
+                    event_type TEXT NOT NULL DEFAULT '',
+                    name TEXT NOT NULL DEFAULT '',
+                    label TEXT NOT NULL DEFAULT '',
+                    path TEXT NOT NULL DEFAULT '',
+                    duration_ms INTEGER NOT NULL DEFAULT 0,
+                    ip TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_usage_ts_utc ON usage_events (ts_utc)")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_events (session_id)")
 
     def record(
         self,
@@ -215,6 +238,87 @@ class VisitStore:
             )
             visit_id = int(cursor.lastrowid)
         return {"id": visit_id, **row}
+
+    def record_event(
+        self,
+        *,
+        visitor_id: Any = "",
+        session_id: Any = "",
+        event_type: Any = "",
+        name: Any = "",
+        label: Any = "",
+        path: Any = "",
+        duration_ms: Any = 0,
+        client_ip: Any = "",
+    ) -> dict[str, Any]:
+        now_utc = datetime.now(timezone.utc)
+        ts_utc = now_utc.isoformat(timespec="seconds")
+        ts_cst = now_utc.astimezone(CST).isoformat(timespec="seconds")
+        try:
+            duration = max(0, min(int(duration_ms or 0), 86_400_000))
+        except (TypeError, ValueError):
+            duration = 0
+        row = {
+            "ts_utc": ts_utc,
+            "ts_cst": ts_cst,
+            "visitor_id": _clean_id(visitor_id),
+            "session_id": _clean_id(session_id),
+            "event_type": _clean_text(event_type, 40),
+            "name": _clean_text(name, 120),
+            "label": _clean_text(label, 120),
+            "path": _clean_path(path),
+            "duration_ms": duration,
+            "ip": _clean_ip(client_ip),
+        }
+        columns = ", ".join(row.keys())
+        placeholders = ", ".join("?" for _ in row)
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                f"INSERT INTO usage_events ({columns}) VALUES ({placeholders})",
+                tuple(row.values()),
+            )
+            event_id = int(cursor.lastrowid)
+        return {"id": event_id, **row}
+
+    def update_visit_duration(
+        self,
+        *,
+        visit_id: int = 0,
+        session_id: Any = "",
+        duration_ms: Any = 0,
+    ) -> None:
+        try:
+            duration = max(0, min(int(duration_ms or 0), 86_400_000))
+        except (TypeError, ValueError):
+            return
+        if duration <= 0:
+            return
+        with self._lock, self._connect() as connection:
+            if visit_id and visit_id > 0:
+                connection.execute(
+                    "UPDATE visits SET duration_ms = MAX(duration_ms, ?) WHERE id = ?",
+                    (duration, int(visit_id)),
+                )
+            elif _clean_id(session_id):
+                connection.execute(
+                    """
+                    UPDATE visits SET duration_ms = MAX(duration_ms, ?)
+                    WHERE id = (
+                        SELECT id FROM visits WHERE session_id = ? ORDER BY id DESC LIMIT 1
+                    )
+                    """,
+                    (duration, _clean_id(session_id)),
+                )
+
+    def event_records(self, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), 1000))
+        safe_offset = max(0, int(offset))
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM usage_events ORDER BY id DESC LIMIT ? OFFSET ?",
+                (safe_limit, safe_offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def records(self, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
         safe_limit = max(1, min(int(limit), 1000))
@@ -273,7 +377,59 @@ class VisitStore:
             devices = connection.execute(
                 "SELECT device, COUNT(*) AS views FROM visits GROUP BY device ORDER BY views DESC"
             ).fetchall()
+            usage_count = connection.execute("SELECT COUNT(*) FROM usage_events").fetchone()[0]
+            total_duration_ms = connection.execute(
+                "SELECT COALESCE(SUM(duration_ms), 0) FROM usage_events WHERE event_type = 'page_duration'"
+            ).fetchone()[0]
+            duration_sessions = connection.execute(
+                "SELECT COUNT(DISTINCT session_id) FROM usage_events WHERE event_type = 'page_duration'"
+            ).fetchone()[0]
+            panel_rows = connection.execute(
+                """
+                SELECT name, COALESCE(MAX(label), '') AS label,
+                       SUM(CASE WHEN event_type = 'panel_view' THEN 1 ELSE 0 END) AS views,
+                       SUM(CASE WHEN event_type = 'panel_duration' THEN duration_ms ELSE 0 END) AS total_ms,
+                       SUM(CASE WHEN event_type = 'panel_duration' THEN 1 ELSE 0 END) AS duration_events
+                FROM usage_events
+                WHERE event_type IN ('panel_view', 'panel_duration')
+                GROUP BY name
+                ORDER BY total_ms DESC, views DESC
+                LIMIT 30
+                """
+            ).fetchall()
+            action_rows = connection.execute(
+                """
+                SELECT name, COUNT(*) AS clicks
+                FROM usage_events
+                WHERE event_type = 'action'
+                GROUP BY name
+                ORDER BY clicks DESC, name ASC
+                LIMIT 30
+                """
+            ).fetchall()
+        panels = []
+        for row in panel_rows:
+            item = dict(row)
+            duration_events = int(item.get("duration_events") or 0)
+            total_ms = int(item.get("total_ms") or 0)
+            panels.append(
+                {
+                    "name": item.get("name") or "",
+                    "label": item.get("label") or "",
+                    "views": int(item.get("views") or 0),
+                    "total_ms": total_ms,
+                    "total_sec": round(total_ms / 1000.0, 1),
+                    "avg_sec": round(total_ms / 1000.0 / duration_events, 1) if duration_events else 0,
+                }
+            )
+        total_sec = round(float(total_duration_ms) / 1000.0, 1)
+        avg_sec = round(float(total_duration_ms) / 1000.0 / max(1, int(duration_sessions)), 1)
         return {
+            "usage_events": int(usage_count),
+            "total_duration_sec": total_sec,
+            "avg_session_duration_sec": avg_sec,
+            "top_panels": panels,
+            "top_actions": [dict(row) for row in action_rows],
             "total_views": int(total),
             "unique_visitors": int(unique_visitors),
             "unique_sessions": int(unique_sessions),

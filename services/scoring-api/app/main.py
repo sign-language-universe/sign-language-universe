@@ -118,6 +118,17 @@ class VisitEventRequest(BaseModel):
     screen: str = Field(default="", max_length=40)
 
 
+class UsageEventRequest(BaseModel):
+    visitor_id: str = Field(default="", max_length=100)
+    session_id: str = Field(default="", max_length=100)
+    event_type: str = Field(default="", max_length=40)
+    name: str = Field(default="", max_length=120)
+    label: str = Field(default="", max_length=120)
+    path: str = Field(default="", max_length=500)
+    duration_ms: int = Field(default=0, ge=0, le=86_400_000)
+    visit_id: int = Field(default=0, ge=0)
+
+
 class ScoreRequest(BaseModel):
     template_id: str = Field(default="flower")
     input_type: Literal["frame_slices", "video_path", "landmark_rows"] = "frame_slices"
@@ -962,6 +973,29 @@ def record_visit(request: VisitEventRequest, http_request: Request) -> dict[str,
     return {"status": "ok", "id": record["id"]}
 
 
+@app.post("/api/analytics/event")
+def record_usage_event(request: UsageEventRequest, http_request: Request) -> dict[str, Any]:
+    if visit_store is None:
+        raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
+    record = visit_store.record_event(
+        visitor_id=request.visitor_id,
+        session_id=request.session_id,
+        event_type=request.event_type,
+        name=request.name,
+        label=request.label,
+        path=request.path,
+        duration_ms=request.duration_ms,
+        client_ip=_client_ip(http_request),
+    )
+    if request.event_type == "page_duration" and request.duration_ms > 0:
+        visit_store.update_visit_duration(
+            visit_id=request.visit_id,
+            session_id=request.session_id,
+            duration_ms=request.duration_ms,
+        )
+    return {"status": "ok", "id": record["id"]}
+
+
 @app.get("/api/analytics/summary")
 def analytics_summary(request: Request) -> dict[str, Any]:
     _require_visit_admin(request)
@@ -981,6 +1015,19 @@ def analytics_records(
         raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
     records = visit_store.records(limit=limit, offset=offset)
     return {"records": records, "count": len(records), "limit": limit, "offset": offset}
+
+
+@app.get("/api/analytics/usage")
+def analytics_usage(
+    request: Request,
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    _require_visit_admin(request)
+    if visit_store is None:
+        raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
+    records = visit_store.event_records(limit=limit, offset=offset)
+    return {"events": records, "count": len(records), "limit": limit, "offset": offset}
 
 
 @app.get("/api/scoring/health")
