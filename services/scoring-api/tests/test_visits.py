@@ -43,6 +43,66 @@ class VisitStoreTest(unittest.TestCase):
         self.assertEqual(records[0]["id"], 2)
         self.assertEqual(records[1]["ip"], "203.0.113.10")
 
+    def test_usage_events_and_durations(self) -> None:
+        visit = self.store.record(
+            path="/index.html",
+            visitor_id="anon-1",
+            session_id="sess-1",
+            client_ip="203.0.113.10",
+        )
+        self.store.record_event(
+            visitor_id="anon-1",
+            session_id="sess-1",
+            event_type="panel_view",
+            name="interactive-learning",
+            label="互动学习实验室",
+            path="/index.html",
+            client_ip="203.0.113.10",
+        )
+        self.store.record_event(
+            visitor_id="anon-1",
+            session_id="sess-1",
+            event_type="panel_duration",
+            name="interactive-learning",
+            label="互动学习实验室",
+            path="/index.html",
+            duration_ms=12000,
+            client_ip="203.0.113.10",
+        )
+        self.store.record_event(
+            visitor_id="anon-1",
+            session_id="sess-1",
+            event_type="page_duration",
+            name="page",
+            label="手语小宇宙",
+            path="/index.html",
+            duration_ms=15000,
+            client_ip="203.0.113.10",
+        )
+        self.store.record_event(
+            visitor_id="anon-1",
+            session_id="sess-1",
+            event_type="action",
+            name="Start camera scoring",
+            label="interactive-learning",
+            path="/index.html",
+        )
+        self.store.update_visit_duration(visit_id=visit["id"], duration_ms=15000)
+        summary = self.store.summary()
+        self.assertEqual(summary["usage_events"], 4)
+        self.assertEqual(summary["total_duration_sec"], 15.0)
+        self.assertEqual(summary["avg_session_duration_sec"], 15.0)
+        panels = {item["name"]: item for item in summary["top_panels"]}
+        self.assertEqual(panels["interactive-learning"]["views"], 1)
+        self.assertEqual(panels["interactive-learning"]["total_sec"], 12.0)
+        self.assertEqual(summary["top_actions"][0]["name"], "Start camera scoring")
+        events = self.store.event_records(limit=10)
+        self.assertEqual(len(events), 4)
+        self.assertEqual(events[0]["event_type"], "action")
+        records = self.store.records(limit=10)
+        self.assertEqual(records[0]["duration_ms"], 15000)
+        self.assertEqual(events[-1]["ip"], "203.0.113.10")
+
 
 if __name__ == "__main__":
     unittest.main()
