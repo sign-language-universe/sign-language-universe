@@ -129,6 +129,11 @@ class UsageEventRequest(BaseModel):
     visit_id: int = Field(default=0, ge=0)
 
 
+class RestoreAnalyticsRequest(BaseModel):
+    visits: list[dict[str, Any]] = Field(default_factory=list)
+    usage: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class ScoreRequest(BaseModel):
     template_id: str = Field(default="flower")
     input_type: Literal["frame_slices", "video_path", "landmark_rows"] = "frame_slices"
@@ -994,6 +999,15 @@ def record_usage_event(request: UsageEventRequest, http_request: Request) -> dic
             duration_ms=request.duration_ms,
         )
     return {"status": "ok", "id": record["id"]}
+
+
+@app.post("/api/analytics/restore")
+def restore_analytics(request: RestoreAnalyticsRequest, http_request: Request) -> dict[str, Any]:
+    _require_visit_admin(http_request)
+    if visit_store is None:
+        raise HTTPException(status_code=503, detail=f"visit store unavailable: {visit_store_error}")
+    stats = visit_store.restore_snapshot(request.visits, request.usage)
+    return {"status": "ok", **stats}
 
 
 @app.get("/api/analytics/summary")

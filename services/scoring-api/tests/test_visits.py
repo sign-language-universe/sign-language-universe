@@ -103,6 +103,31 @@ class VisitStoreTest(unittest.TestCase):
         self.assertEqual(records[0]["duration_ms"], 15000)
         self.assertEqual(events[-1]["ip"], "203.0.113.10")
 
+    def test_restore_snapshot_is_idempotent(self) -> None:
+        v = self.store.record(path="/index.html", visitor_id="anon-1", session_id="sess-1", client_ip="1.2.3.4")
+        e = self.store.record_event(visitor_id="anon-1", session_id="sess-1", event_type="panel_view", name="splash", path="/index.html", client_ip="1.2.3.4")
+        snapshot_visits = self.store.records(limit=10)
+        snapshot_usage = self.store.event_records(limit=10)
+        # Simulate a wiped container DB and restore
+        other_tmp = tempfile.TemporaryDirectory()
+        try:
+            other = VisitStore(Path(other_tmp.name) / "other.sqlite3")
+            result = other.restore_snapshot(snapshot_visits, snapshot_usage)
+            self.assertEqual(result["visits_inserted"], 1)
+            self.assertEqual(result["usage_inserted"], 1)
+            again = other.restore_snapshot(snapshot_visits, snapshot_usage)
+            self.assertEqual(again["visits_inserted"], 0)
+            self.assertEqual(again["usage_inserted"], 0)
+            self.assertEqual(again["visits_skipped"], 1)
+            self.assertEqual(again["usage_skipped"], 1)
+            restored = other.records(limit=10)[0]
+            self.assertEqual(restored["id"], v["id"])
+            self.assertEqual(restored["ts_cst"], v["ts_cst"])
+            self.assertEqual(restored["ip"], "1.2.3.4")
+            self.assertEqual(other.summary()["total_views"], 1)
+        finally:
+            other_tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

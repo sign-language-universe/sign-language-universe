@@ -320,6 +320,131 @@ class VisitStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def restore_snapshot(self, visits: list[dict[str, Any]], usage: list[dict[str, Any]]) -> dict[str, int]:
+        """把容器外备份的访问/使用记录合并回当前 SQLite（幂等）。
+
+        优先保留原 id（容器刚重建且 id 空闲时），并按自然键去重，避免重复导入。
+        """
+        stats = {
+            "visits_inserted": 0,
+            "visits_skipped": 0,
+            "usage_inserted": 0,
+            "usage_skipped": 0,
+        }
+        with self._lock, self._connect() as connection:
+            for raw in visits:
+                ts_utc = _clean_text(raw.get("ts_utc"), 40)
+                if not ts_utc:
+                    continue
+                ts_cst = _clean_text(raw.get("ts_cst"), 40) or ts_utc
+                path = _clean_path(raw.get("path"))
+                visitor = _clean_id(raw.get("visitor_id"))
+                session = _clean_id(raw.get("session_id"))
+                exists = connection.execute(
+                    "SELECT 1 FROM visits WHERE ts_utc=? AND visitor_id=? AND session_id=? AND path=? LIMIT 1",
+                    (ts_utc, visitor, session, path),
+                ).fetchone()
+                if exists:
+                    stats["visits_skipped"] += 1
+                    continue
+                try:
+                    duration = max(0, min(int(raw.get("duration_ms") or 0), 86_400_000))
+                except (TypeError, ValueError):
+                    duration = 0
+                row = {
+                    "ts_utc": ts_utc,
+                    "ts_cst": ts_cst,
+                    "path": path,
+                    "title": _clean_text(raw.get("title"), 200),
+                    "referrer": _clean_referrer(raw.get("referrer")),
+                    "visitor_id": visitor,
+                    "session_id": session,
+                    "language": _clean_text(raw.get("language"), 40),
+                    "timezone": _clean_text(raw.get("timezone"), 80),
+                    "viewport": _clean_text(raw.get("viewport"), 40),
+                    "screen": _clean_text(raw.get("screen"), 40),
+                    "browser": _clean_text(raw.get("browser"), 20),
+                    "os": _clean_text(raw.get("os"), 20),
+                    "device": _clean_text(raw.get("device"), 20),
+                    "country": _clean_text(raw.get("country"), 16),
+                    "ip": _clean_ip(raw.get("ip")),
+                    "duration_ms": duration,
+                }
+                raw_id = raw.get("id")
+                use_id = None
+                try:
+                    if raw_id is not None and int(raw_id) > 0:
+                        candidate = int(raw_id)
+                        if not connection.execute("SELECT 1 FROM visits WHERE id=?", (candidate,)).fetchone():
+                            use_id = candidate
+                except (TypeError, ValueError):
+                    use_id = None
+                if use_id is not None:
+                    cols = ["id", *row.keys()]
+                    vals = [use_id, *row.values()]
+                else:
+                    cols = list(row.keys())
+                    vals = list(row.values())
+                connection.execute(
+                    f"INSERT INTO visits ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+                    vals,
+                )
+                stats["visits_inserted"] += 1
+
+            for raw in usage:
+                ts_utc = _clean_text(raw.get("ts_utc"), 40)
+                if not ts_utc:
+                    continue
+                ts_cst = _clean_text(raw.get("ts_cst"), 40) or ts_utc
+                visitor = _clean_id(raw.get("visitor_id"))
+                session = _clean_id(raw.get("session_id"))
+                event_type = _clean_text(raw.get("event_type"), 40)
+                name = _clean_text(raw.get("name"), 120)
+                try:
+                    duration = max(0, min(int(raw.get("duration_ms") or 0), 86_400_000))
+                except (TypeError, ValueError):
+                    duration = 0
+                exists = connection.execute(
+                    "SELECT 1 FROM usage_events WHERE ts_utc=? AND visitor_id=? AND session_id=? AND event_type=? AND name=? AND duration_ms=? LIMIT 1",
+                    (ts_utc, visitor, session, event_type, name, duration),
+                ).fetchone()
+                if exists:
+                    stats["usage_skipped"] += 1
+                    continue
+                row = {
+                    "ts_utc": ts_utc,
+                    "ts_cst": ts_cst,
+                    "visitor_id": visitor,
+                    "session_id": session,
+                    "event_type": event_type,
+                    "name": name,
+                    "label": _clean_text(raw.get("label"), 120),
+                    "path": _clean_path(raw.get("path")),
+                    "duration_ms": duration,
+                    "ip": _clean_ip(raw.get("ip")),
+                }
+                raw_id = raw.get("id")
+                use_id = None
+                try:
+                    if raw_id is not None and int(raw_id) > 0:
+                        candidate = int(raw_id)
+                        if not connection.execute("SELECT 1 FROM usage_events WHERE id=?", (candidate,)).fetchone():
+                            use_id = candidate
+                except (TypeError, ValueError):
+                    use_id = None
+                if use_id is not None:
+                    cols = ["id", *row.keys()]
+                    vals = [use_id, *row.values()]
+                else:
+                    cols = list(row.keys())
+                    vals = list(row.values())
+                connection.execute(
+                    f"INSERT INTO usage_events ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+                    vals,
+                )
+                stats["usage_inserted"] += 1
+        return stats
+
     def records(self, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
         safe_limit = max(1, min(int(limit), 1000))
         safe_offset = max(0, int(offset))
